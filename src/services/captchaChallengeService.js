@@ -1,4 +1,3 @@
-
 import { createCanvas } from '@napi-rs/canvas';
 import { randomInt } from 'node:crypto';
 
@@ -44,9 +43,10 @@ const CODE_LENGTH = 6;
 const CHALLENGE_DURATION_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
-const IMAGE_WIDTH = 240;
-const IMAGE_HEIGHT = 120;
-const PIXEL_SIZE = 7;
+// A wide, landscape image is generally easier for Discord mobile clients to scale.
+const IMAGE_WIDTH = 600;
+const IMAGE_HEIGHT = 180;
+const PIXEL_SIZE = 13;
 
 function getKey(guildId, userId) {
   return `${guildId}:${userId}`;
@@ -86,22 +86,19 @@ function generateCaptchaImage(code) {
   const canvas = createCanvas(IMAGE_WIDTH, IMAGE_HEIGHT);
   const ctx = canvas.getContext('2d');
 
+  // Opaque background, generous padding, and a landscape ratio.
   ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
 
   ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(2, 2, IMAGE_WIDTH - 4, IMAGE_HEIGHT - 4);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 3, IMAGE_WIDTH - 6, IMAGE_HEIGHT - 6);
 
-  // Three characters per row for mobile readability.
+  // Six characters in one row; each has enough spacing to remain legible on phones.
+  const spacing = IMAGE_WIDTH / (CODE_LENGTH + 1);
   for (let i = 0; i < CODE_LENGTH; i++) {
-    const row = Math.floor(i / 3);
-    const col = i % 3;
-
-    const x = 40 + col * 80;
-    const y = 35 + row * 55;
-
-    drawCharacter(ctx, code[i], x, y);
+    const x = spacing * (i + 1);
+    drawCharacter(ctx, code[i], x, IMAGE_HEIGHT / 2);
   }
 
   return canvas.toBuffer('image/png');
