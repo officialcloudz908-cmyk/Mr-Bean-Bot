@@ -44,6 +44,11 @@ const CODE_LENGTH = 6;
 const CHALLENGE_DURATION_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
+// Compact image dimensions for mobile and desktop.
+const IMAGE_WIDTH = 300;
+const IMAGE_HEIGHT = 100;
+const PIXEL_SIZE = 6;
+
 function getKey(guildId, userId) {
   return `${guildId}:${userId}`;
 }
@@ -55,65 +60,53 @@ function generateCode() {
   ).join('');
 }
 
-function drawCharacter(ctx, character, centerX, centerY) {
+function drawCharacter(ctx, character, centerX) {
   const glyph = GLYPHS[character];
-  if (!glyph) throw new Error(`Missing CAPTCHA glyph: ${character}`);
 
-  const pixel = 14;
-  const width = 5 * pixel;
-  const height = 7 * pixel;
+  if (!glyph) {
+    throw new Error(`Missing CAPTCHA glyph: ${character}`);
+  }
 
-  ctx.save();
-  ctx.translate(centerX, centerY);
-  ctx.rotate((randomInt(-2, 3) * Math.PI) / 180);
+  const width = 5 * PIXEL_SIZE;
+  const height = 7 * PIXEL_SIZE;
+
   ctx.fillStyle = '#10234a';
 
   for (let row = 0; row < 7; row++) {
     for (let col = 0; col < 5; col++) {
       if (glyph[row][col] === '1') {
         ctx.fillRect(
-          -width / 2 + col * pixel,
-          -height / 2 + row * pixel,
-          pixel - 1,
-          pixel - 1
+          centerX - width / 2 + col * PIXEL_SIZE,
+          50 - height / 2 + row * PIXEL_SIZE,
+          PIXEL_SIZE,
+          PIXEL_SIZE
         );
       }
     }
   }
-
-  ctx.restore();
 }
 
-async function generateCaptchaImage(code) {
-  const canvas = createCanvas(500, 150);
+function generateCaptchaImage(code) {
+  const canvas = createCanvas(IMAGE_WIDTH, IMAGE_HEIGHT);
   const ctx = canvas.getContext('2d');
 
+  // Simple background.
   ctx.fillStyle = '#f4f7fb';
-  ctx.fillRect(0, 0, 500, 150);
+  ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
 
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(4, 4, 492, 142);
-
-  const startX = 50;
-  const spacing = 80;
-
-  for (let i = 0; i < code.length; i++) {
-    drawCharacter(
-      ctx,
-      code[i],
-      startX + i * spacing,
-      75 + randomInt(-3, 4)
-    );
+  // Six evenly spaced characters.
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    drawCharacter(ctx, code[i], 30 + i * 48);
   }
 
+  // PNG is efficient for this simple two-colour image.
   return canvas.toBuffer('image/png');
 }
 
 export async function createCaptchaChallenge(guildId, userId) {
   const key = getKey(guildId, userId);
   const code = generateCode();
-  const image = await generateCaptchaImage(code);
+  const image = generateCaptchaImage(code);
   const expiresAt = Date.now() + CHALLENGE_DURATION_MS;
 
   challenges.set(key, {
