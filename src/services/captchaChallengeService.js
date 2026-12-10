@@ -44,10 +44,10 @@ const CODE_LENGTH = 6;
 const CHALLENGE_DURATION_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
-// Compact image dimensions for mobile and desktop.
-const IMAGE_WIDTH = 300;
-const IMAGE_HEIGHT = 100;
-const PIXEL_SIZE = 6;
+// Wider, shorter layout for Discord mobile and desktop.
+const IMAGE_WIDTH = 360;
+const IMAGE_HEIGHT = 80;
+const PIXEL_SIZE = 5;
 
 function getKey(guildId, userId) {
   return `${guildId}:${userId}`;
@@ -62,13 +62,11 @@ function generateCode() {
 
 function drawCharacter(ctx, character, centerX) {
   const glyph = GLYPHS[character];
+  if (!glyph) throw new Error(`Missing CAPTCHA glyph: ${character}`);
 
-  if (!glyph) {
-    throw new Error(`Missing CAPTCHA glyph: ${character}`);
-  }
-
-  const width = 5 * PIXEL_SIZE;
-  const height = 7 * PIXEL_SIZE;
+  const pixel = PIXEL_SIZE;
+  const width = 5 * pixel;
+  const height = 7 * pixel;
 
   ctx.fillStyle = '#10234a';
 
@@ -76,10 +74,10 @@ function drawCharacter(ctx, character, centerX) {
     for (let col = 0; col < 5; col++) {
       if (glyph[row][col] === '1') {
         ctx.fillRect(
-          centerX - width / 2 + col * PIXEL_SIZE,
-          50 - height / 2 + row * PIXEL_SIZE,
-          PIXEL_SIZE,
-          PIXEL_SIZE
+          centerX - width / 2 + col * pixel,
+          40 - height / 2 + row * pixel,
+          pixel,
+          pixel
         );
       }
     }
@@ -90,16 +88,13 @@ function generateCaptchaImage(code) {
   const canvas = createCanvas(IMAGE_WIDTH, IMAGE_HEIGHT);
   const ctx = canvas.getContext('2d');
 
-  // Simple background.
   ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
 
-  // Six evenly spaced characters.
   for (let i = 0; i < CODE_LENGTH; i++) {
-    drawCharacter(ctx, code[i], 30 + i * 48);
+    drawCharacter(ctx, code[i], 30 + i * 60);
   }
 
-  // PNG is efficient for this simple two-colour image.
   return canvas.toBuffer('image/png');
 }
 
