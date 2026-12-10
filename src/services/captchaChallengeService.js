@@ -44,10 +44,9 @@ const CODE_LENGTH = 6;
 const CHALLENGE_DURATION_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
-// Wider, shorter layout for Discord mobile and desktop.
-const IMAGE_WIDTH = 360;
-const IMAGE_HEIGHT = 80;
-const PIXEL_SIZE = 5;
+const IMAGE_WIDTH = 240;
+const IMAGE_HEIGHT = 120;
+const PIXEL_SIZE = 7;
 
 function getKey(guildId, userId) {
   return `${guildId}:${userId}`;
@@ -60,13 +59,12 @@ function generateCode() {
   ).join('');
 }
 
-function drawCharacter(ctx, character, centerX) {
+function drawCharacter(ctx, character, centerX, centerY) {
   const glyph = GLYPHS[character];
   if (!glyph) throw new Error(`Missing CAPTCHA glyph: ${character}`);
 
-  const pixel = PIXEL_SIZE;
-  const width = 5 * pixel;
-  const height = 7 * pixel;
+  const width = 5 * PIXEL_SIZE;
+  const height = 7 * PIXEL_SIZE;
 
   ctx.fillStyle = '#10234a';
 
@@ -74,10 +72,10 @@ function drawCharacter(ctx, character, centerX) {
     for (let col = 0; col < 5; col++) {
       if (glyph[row][col] === '1') {
         ctx.fillRect(
-          centerX - width / 2 + col * pixel,
-          40 - height / 2 + row * pixel,
-          pixel,
-          pixel
+          centerX - width / 2 + col * PIXEL_SIZE,
+          centerY - height / 2 + row * PIXEL_SIZE,
+          PIXEL_SIZE,
+          PIXEL_SIZE
         );
       }
     }
@@ -91,8 +89,19 @@ function generateCaptchaImage(code) {
   ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
 
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, IMAGE_WIDTH - 4, IMAGE_HEIGHT - 4);
+
+  // Three characters per row for mobile readability.
   for (let i = 0; i < CODE_LENGTH; i++) {
-    drawCharacter(ctx, code[i], 30 + i * 60);
+    const row = Math.floor(i / 3);
+    const col = i % 3;
+
+    const x = 40 + col * 80;
+    const y = 35 + row * 55;
+
+    drawCharacter(ctx, code[i], x, y);
   }
 
   return canvas.toBuffer('image/png');
