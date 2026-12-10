@@ -1,10 +1,9 @@
+
 import { createCanvas } from '@napi-rs/canvas';
 import { randomInt } from 'node:crypto';
 
 const challenges = new Map();
 
-// Characters are drawn as 5x7 bitmap glyphs. This avoids relying on fonts
-// installed on the host (many Node Alpine images have no system fonts).
 const GLYPHS = {
   A: ['01110','10001','10001','11111','10001','10001','10001'],
   B: ['11110','10001','10001','11110','10001','10001','11110'],
@@ -56,49 +55,56 @@ function generateCode() {
   ).join('');
 }
 
-function drawBitmapCharacter(ctx, character, centerX, centerY) {
+function drawCharacter(ctx, character, centerX, centerY) {
   const glyph = GLYPHS[character];
   if (!glyph) throw new Error(`Missing CAPTCHA glyph: ${character}`);
 
-  const pixel = 12;
-  const glyphWidth = 5 * pixel;
-  const glyphHeight = 7 * pixel;
+  const pixel = 14;
+  const width = 5 * pixel;
+  const height = 7 * pixel;
 
   ctx.save();
   ctx.translate(centerX, centerY);
-  ctx.rotate((randomInt(-3, 4) * Math.PI) / 180);
+  ctx.rotate((randomInt(-2, 3) * Math.PI) / 180);
   ctx.fillStyle = '#10234a';
 
-  for (let row = 0; row < glyph.length; row++) {
-    for (let col = 0; col < glyph[row].length; col++) {
+  for (let row = 0; row < 7; row++) {
+    for (let col = 0; col < 5; col++) {
       if (glyph[row][col] === '1') {
         ctx.fillRect(
-          -glyphWidth / 2 + col * pixel,
-          -glyphHeight / 2 + row * pixel,
+          -width / 2 + col * pixel,
+          -height / 2 + row * pixel,
           pixel - 1,
           pixel - 1
         );
       }
     }
   }
+
   ctx.restore();
 }
 
 async function generateCaptchaImage(code) {
-  const canvas = createCanvas(520, 180);
+  const canvas = createCanvas(500, 150);
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = '#f4f7fb';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, 500, 150);
 
   ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(4, 4, 492, 142);
 
-  const startX = 65;
-  const spacing = 78;
+  const startX = 50;
+  const spacing = 80;
+
   for (let i = 0; i < code.length; i++) {
-    drawBitmapCharacter(ctx, code[i], startX + i * spacing, 90 + randomInt(-3, 4));
+    drawCharacter(
+      ctx,
+      code[i],
+      startX + i * spacing,
+      75 + randomInt(-3, 4)
+    );
   }
 
   return canvas.toBuffer('image/png');
@@ -110,18 +116,26 @@ export async function createCaptchaChallenge(guildId, userId) {
   const image = await generateCaptchaImage(code);
   const expiresAt = Date.now() + CHALLENGE_DURATION_MS;
 
-  challenges.set(key, { answer: code, expiresAt, attempts: 0 });
+  challenges.set(key, {
+    answer: code,
+    expiresAt,
+    attempts: 0
+  });
+
   return { image, expiresAt };
 }
 
 export function hasCaptchaChallenge(guildId, userId) {
   const key = getKey(guildId, userId);
   const challenge = challenges.get(key);
+
   if (!challenge) return false;
+
   if (Date.now() > challenge.expiresAt) {
     challenges.delete(key);
     return false;
   }
+
   return true;
 }
 
@@ -135,12 +149,15 @@ export function checkCaptchaAnswer(guildId, userId, answer) {
   }
 
   challenge.attempts++;
+
   if (String(answer).trim().toUpperCase() !== challenge.answer) {
     const remaining = MAX_ATTEMPTS - challenge.attempts;
+
     if (remaining <= 0) {
       challenges.delete(key);
       return { status: 'locked' };
     }
+
     return { status: 'incorrect', remaining };
   }
 
