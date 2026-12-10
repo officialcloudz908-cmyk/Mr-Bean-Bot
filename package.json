@@ -1,7 +1,7 @@
 {
-  "name": "titanbot",
+  "name": "Mr Bean",
   "version": "2.1.0",
-  "description": "Modular Ultimate Community Bot by Touchpoint Support",
+  "description": "Advanced Discord Bot for Mr Bean Bot Community",
   "main": "src/app.js",
   "type": "module",
   "scripts": {
