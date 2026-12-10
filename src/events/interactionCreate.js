@@ -2,6 +2,7 @@ import {
   Events,
   MessageFlags,
   AttachmentBuilder,
+  EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -201,7 +202,7 @@ export default {
           }
 
           const focusedOption = interaction.options.getFocused(true);
-          
+
           if (interaction.commandName === 'apply' && focusedOption.name === 'application') {
             try {
               const { getApplicationRoles } = await import('../utils/database.js');
@@ -209,10 +210,10 @@ export default {
               const roleName = interaction.options.getString('application', false);
 
               const filtered = roles.filter(role =>
-                role.enabled !== false && 
+                role.enabled !== false &&
                 role.name.toLowerCase().startsWith(roleName?.toLowerCase() || '')
               );
-              
+
               await interaction.respond(
                 filtered.slice(0, 25).map(role => ({
                   name: `${role.name}${role.enabled === false ? ' (disabled)' : ''}`,
@@ -236,7 +237,7 @@ export default {
               const filtered = roles.filter(role =>
                 role.name.toLowerCase().startsWith(appName?.toLowerCase() || '')
               );
-              
+
               await interaction.respond(
                 filtered.slice(0, 25).map(role => ({
                   name: `${role.name}${role.enabled === false ? ' (disabled)' : ''}`,
@@ -256,9 +257,9 @@ export default {
               const { getAllReactionRoleMessages, deleteReactionRoleMessage } = await import('../services/reactionRoleService.js');
               const guildId = interaction.guildId;
               const guild = interaction.guild;
-              
+
               let panels = await getAllReactionRoleMessages(client, guildId);
-              
+
               if (!panels || panels.length === 0) {
                 await interaction.respond([]);
                 return;
@@ -269,13 +270,13 @@ export default {
                 if (!panel.messageId || !panel.channelId) {
                   continue;
                 }
-                
+
                 const channel = guild.channels.cache.get(panel.channelId);
                 if (!channel) {
                   await deleteReactionRoleMessage(client, guildId, panel.messageId).catch(() => {});
                   continue;
                 }
-                
+
                 const msg = await channel.messages.fetch(panel.messageId).catch(() => null);
                 if (!msg) {
                   await deleteReactionRoleMessage(client, guildId, panel.messageId).catch(() => {});
@@ -283,24 +284,24 @@ export default {
                 }
                 validPanels.push(panel);
               }
-              
+
               if (validPanels.length === 0) {
                 await interaction.respond([]);
                 return;
               }
-              
+
               const choices = await Promise.all(
                 validPanels.slice(0, 25).map(async panel => {
                   try {
                     const channel = guild.channels.cache.get(panel.channelId);
                     if (!channel) return null;
-                    
+
                     const msg = await channel.messages.fetch(panel.messageId).catch(() => null);
                     if (!msg) return null;
-                    
+
                     const title = msg?.embeds?.[0]?.title ?? 'Untitled Panel';
                     const channelName = channel?.name ?? 'unknown';
-                    
+
                     return {
                       name: `${title} (${channelName})`.substring(0, 100),
                       value: panel.messageId
@@ -310,7 +311,7 @@ export default {
                   }
                 })
               );
-              
+
               const validChoices = choices.filter(c => c !== null);
               await interaction.respond(validChoices);
             } catch (error) {
@@ -323,7 +324,7 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
-          // CAPTCHA verification: start challenge from the public verification panel.
+          // Start a private CAPTCHA challenge from the public verification panel.
           if (interaction.customId === 'verify_user') {
             if (!interaction.inGuild()) {
               await interaction.reply({
@@ -338,9 +339,15 @@ export default {
               interaction.user.id
             );
 
-            const attachment = new AttachmentBuilder(image, {
-              name: 'verification-captcha.png'
-            });
+            const filename = 'verification-captcha.png';
+            const attachment = new AttachmentBuilder(image, { name: filename });
+
+            const captchaEmbed = new EmbedBuilder()
+              .setColor(0x5865F2)
+              .setDescription(
+                '🔐 **Complete the verification below**\n\nEnter all 6 characters shown in the image. Your code expires in 5 minutes.'
+              )
+              .setImage(`attachment://${filename}`);
 
             const row = new ActionRowBuilder().addComponents(
               new ButtonBuilder()
@@ -350,7 +357,7 @@ export default {
             );
 
             await interaction.reply({
-              content: '🔐 **Complete the verification below**\\n\\nEnter the six characters shown in the image. This code expires in 5 minutes.',
+              embeds: [captchaEmbed],
               files: [attachment],
               components: [row],
               flags: MessageFlags.Ephemeral
@@ -396,6 +403,7 @@ export default {
             await interaction.showModal(modal);
             return;
           }
+
           if (interaction.customId.startsWith('shared_todo_')) {
             const parts = interaction.customId.split('_');
             const buttonType = parts.slice(0, 3).join('_');
@@ -543,7 +551,7 @@ export default {
               }
 
               await interaction.reply({
-                content: `✅ **Verification successful!**\\n\\nYou have been given the **${verification.roleName}** role. Welcome to the server! 🎉`,
+                content: `✅ **Verification successful!**\n\nYou have been given the **${verification.roleName}** role. Welcome to the server! 🎉`,
                 flags: MessageFlags.Ephemeral
               });
             } catch (error) {
@@ -560,6 +568,7 @@ export default {
             }
             return;
           }
+
           if (interaction.customId.startsWith('app_modal_')) {
             try {
               await handleApplicationModal(interaction);
@@ -592,7 +601,6 @@ export default {
 
           if (!modal) {
             if (!interaction.customId.includes(':')) {
-
               return;
             }
 
