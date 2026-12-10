@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 
 const challenges = new Map();
 
+// Avoid characters that can easily be confused (for example O/0 and I/1).
 const CODE_CHARACTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const CHALLENGE_DURATION_MS = 5 * 60 * 1000;
@@ -20,62 +21,31 @@ function generateCode() {
 }
 
 async function generateCaptchaImage(code) {
-  const canvas = createCanvas(420, 160);
+  // Keep the image deliberately clean and high-contrast. Heavy random lines
+  // and noise made the characters look like scribbles on some displays.
+  const canvas = createCanvas(520, 180);
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#20232b';
+  ctx.fillStyle = '#f4f7fb';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Background noise.
-  for (let i = 0; i < 110; i++) {
-    ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.16})`;
-    ctx.beginPath();
-    ctx.arc(
-      Math.random() * canvas.width,
-      Math.random() * canvas.height,
-      Math.random() * 3 + 0.5,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-  }
+  // Simple frame so the code is clearly separated from the Discord message.
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
 
-  // Distortion lines.
-  for (let i = 0; i < 9; i++) {
-    ctx.strokeStyle = `rgba(120,180,255,${Math.random() * 0.45})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(
-      Math.random() * canvas.width,
-      Math.random() * canvas.height
-    );
-    ctx.bezierCurveTo(
-      Math.random() * canvas.width,
-      Math.random() * canvas.height,
-      Math.random() * canvas.width,
-      Math.random() * canvas.height,
-      Math.random() * canvas.width,
-      Math.random() * canvas.height
-    );
-    ctx.stroke();
-  }
-
-  // Draw each character with a small rotation and vertical offset.
+  // Draw each character separately with only slight variation.
+  const startX = 52;
+  const spacing = 83;
   for (let i = 0; i < code.length; i++) {
     ctx.save();
-
-    const x = 48 + i * 65;
-    const y = 90 + randomInt(-12, 13);
-    const rotation = (randomInt(-20, 21) * Math.PI) / 180;
-
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.font = 'bold 48px Arial';
-    ctx.fillStyle = `hsl(${randomInt(170, 221)}, 90%, 75%)`;
+    ctx.translate(startX + i * spacing, 91 + randomInt(-4, 5));
+    ctx.rotate((randomInt(-4, 5) * Math.PI) / 180);
+    ctx.font = 'bold 66px sans-serif';
+    ctx.fillStyle = '#172554';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(code[i], 0, 0);
-
     ctx.restore();
   }
 
@@ -86,7 +56,6 @@ export async function createCaptchaChallenge(guildId, userId) {
   const key = getKey(guildId, userId);
   const code = generateCode();
   const image = await generateCaptchaImage(code);
-
   const expiresAt = Date.now() + CHALLENGE_DURATION_MS;
 
   challenges.set(key, {
