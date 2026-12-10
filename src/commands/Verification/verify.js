@@ -39,7 +39,7 @@ export default {
     );
 
     await interaction.reply({
-      content: '"🔐 **Complete the verification below**\n\nEnter the six characters shown in the image. This code expires in 5 minutes."',
+      content: '"🔐 **Complete the verification below** Enter the six characters shown in the image. This code expires in 5 minutes."',
       files: [attachment],
       components: [row],
       flags: MessageFlags.Ephemeral
