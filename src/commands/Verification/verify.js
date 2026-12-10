@@ -39,11 +39,7 @@ export default {
     );
 
     await interaction.reply({
-      content: '🔐 **Verify Your Account**
-
-Enter the 6 characters shown below to gain access.
-
-⏳ Expires in 5 minutes. You have 3 attempts.',
+      content: '"🔐 **Complete the verification below**\n\nEnter the six characters shown in the image. This code expires in 5 minutes."',
       files: [attachment],
       components: [row],
       flags: MessageFlags.Ephemeral
