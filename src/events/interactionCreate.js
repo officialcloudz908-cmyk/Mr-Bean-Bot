@@ -1,4 +1,20 @@
-import { Events, MessageFlags } from 'discord.js';
+import {
+  Events,
+  MessageFlags,
+  AttachmentBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from 'discord.js';
+import { verifyUser } from '../services/verificationService.js';
+import {
+  createCaptchaChallenge,
+  hasCaptchaChallenge,
+  checkCaptchaAnswer,
+} from '../services/captchaChallengeService.js';
 import { logger } from '../utils/logger.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import {
@@ -307,6 +323,79 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
+          // CAPTCHA verification: start challenge from the public verification panel.
+          if (interaction.customId === 'verify_user') {
+            if (!interaction.inGuild()) {
+              await interaction.reply({
+                content: 'Verification can only be started inside a server.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            const { image } = await createCaptchaChallenge(
+              interaction.guildId,
+              interaction.user.id
+            );
+
+            const attachment = new AttachmentBuilder(image, {
+              name: 'verification-captcha.png'
+            });
+
+            const row = new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId('verify_type_code')
+                .setLabel('Type in Code')
+                .setStyle(ButtonStyle.Primary)
+            );
+
+            await interaction.reply({
+              content: '🔐 **Complete the verification below**\\n\\nEnter the six characters shown in the image. This code expires in 5 minutes.',
+              files: [attachment],
+              components: [row],
+              flags: MessageFlags.Ephemeral
+            });
+            return;
+          }
+
+          // Open the private CAPTCHA entry modal.
+          if (interaction.customId === 'verify_type_code') {
+            if (!interaction.inGuild()) {
+              await interaction.reply({
+                content: 'Verification can only be completed inside a server.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            if (!hasCaptchaChallenge(interaction.guildId, interaction.user.id)) {
+              await interaction.reply({
+                content: '⏰ Your CAPTCHA has expired. Please click Verify again to get a new one.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            const modal = new ModalBuilder()
+              .setCustomId('verify_captcha_submit')
+              .setTitle('Complete Verification');
+
+            const codeInput = new TextInputBuilder()
+              .setCustomId('captcha_code')
+              .setLabel('Enter the code shown in the image')
+              .setPlaceholder('Enter your 6-character code')
+              .setStyle(TextInputStyle.Short)
+              .setMinLength(6)
+              .setMaxLength(6)
+              .setRequired(true);
+
+            modal.addComponents(
+              new ActionRowBuilder().addComponents(codeInput)
+            );
+
+            await interaction.showModal(modal);
+            return;
+          }
           if (interaction.customId.startsWith('shared_todo_')) {
             const parts = interaction.customId.split('_');
             const buttonType = parts.slice(0, 3).join('_');
@@ -385,6 +474,92 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isModalSubmit()) {
+          // Validate the CAPTCHA before granting the verified role.
+          if (interaction.customId === 'verify_captcha_submit') {
+            if (!interaction.inGuild()) {
+              await interaction.reply({
+                content: 'Verification can only be completed inside a server.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            const answer = interaction.fields.getTextInputValue('captcha_code');
+            const result = checkCaptchaAnswer(
+              interaction.guildId,
+              interaction.user.id,
+              answer
+            );
+
+            if (result.status === 'expired') {
+              await interaction.reply({
+                content: '⏰ Your CAPTCHA has expired. Please click Verify again.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            if (result.status === 'locked') {
+              await interaction.reply({
+                content: '❌ You entered the wrong code too many times. Please click Verify again to start a new challenge.',
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            if (result.status === 'incorrect') {
+              const retryRow = new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                  .setCustomId('verify_type_code')
+                  .setLabel('Try Again')
+                  .setStyle(ButtonStyle.Primary)
+              );
+
+              await interaction.reply({
+                content: `❌ Incorrect code. You have ${result.remaining} attempt(s) remaining. Please check the CAPTCHA image and try again.`,
+                components: [retryRow],
+                flags: MessageFlags.Ephemeral
+              });
+              return;
+            }
+
+            try {
+              const verification = await verifyUser(
+                client,
+                interaction.guildId,
+                interaction.user.id,
+                {
+                  source: 'captcha_verification',
+                  moderatorId: null
+                }
+              );
+
+              if (verification.status === 'already_verified') {
+                await interaction.reply({
+                  content: '✅ You are already verified!',
+                  flags: MessageFlags.Ephemeral
+                });
+                return;
+              }
+
+              await interaction.reply({
+                content: `✅ **Verification successful!**\\n\\nYou have been given the **${verification.roleName}** role. Welcome to the server! 🎉`,
+                flags: MessageFlags.Ephemeral
+              });
+            } catch (error) {
+              logger.error('CAPTCHA passed but role assignment failed', {
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+                error: error?.message
+              });
+
+              await interaction.reply({
+                content: '⚠️ Your code was correct, but I could not assign your verified role. Please contact a server moderator.',
+                flags: MessageFlags.Ephemeral
+              });
+            }
+            return;
+          }
           if (interaction.customId.startsWith('app_modal_')) {
             try {
               await handleApplicationModal(interaction);
